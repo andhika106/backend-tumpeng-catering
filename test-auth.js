@@ -10,6 +10,7 @@ let passed = 0;
 
 const assert = (condition, message) => {
     if (!condition) throw new Error(message);
+
     passed++;
     console.log(`[PASS] ${message}`);
 };
@@ -34,17 +35,89 @@ async function main() {
         console.log(' AUTOMATED AUTH API TESTING');
         console.log('================================\n');
 
-        const email = (await rl.question('Masukkan email akun development: '))
-            .trim();
+        console.log('Gunakan email BARU yang belum terdaftar di database development.');
 
-        const password = await rl.question('Masukkan password akun: ');
+        const fullName = (await rl.question('Nama lengkap: ')).trim();
+        const email = (await rl.question('Email: ')).trim().toLowerCase();
+        const password = await rl.question('Password (8-72 karakter): ');
 
-        if (!email || !password) {
-            throw new Error('Email dan password wajib diisi.');
+        if (!fullName || !email || !password) {
+            throw new Error('Semua data wajib diisi.');
         }
 
-        // 1. LOGIN
-        console.log('\n1. Menguji POST /auth/login');
+        // 1. REQUEST OTP
+        console.log('\n1. Menguji POST /auth/request-otp');
+
+        const otpRequest = await request('/auth/request-otp', {
+            method: 'POST',
+            body: JSON.stringify({ email }),
+        });
+
+        assert(
+            otpRequest.response.status === 200,
+            `Request OTP berhasil. HTTP ${otpRequest.response.status}`
+        );
+
+        // 2. VALIDASI FORMAT OTP
+        console.log('\n2. Menguji validasi format OTP');
+
+        const invalidOtp = await request('/auth/verify-otp', {
+            method: 'POST',
+            body: JSON.stringify({
+                email,
+                otp: '123',
+            }),
+        });
+
+        assert(
+            invalidOtp.response.status === 400,
+            'OTP dengan format tidak valid berhasil ditolak.'
+        );
+
+        // 3. VERIFY OTP
+        console.log('\n3. Menguji POST /auth/verify-otp');
+
+        const otp = (await rl.question('Masukkan 6 digit OTP dari email: '))
+            .trim();
+
+        const verifyResult = await request('/auth/verify-otp', {
+            method: 'POST',
+            body: JSON.stringify({ email, otp }),
+        });
+
+        if (verifyResult.response.status !== 200) {
+    throw new Error(
+        `HTTP ${verifyResult.response.status}: ${verifyResult.body.message}`
+    );
+}
+
+assert(true, 'Verifikasi OTP berhasil.');
+
+        // 4. REGISTER
+        console.log('\n4. Menguji POST /auth/register');
+
+        const registerResult = await request('/auth/register', {
+            method: 'POST',
+            body: JSON.stringify({
+                full_name: fullName,
+                email,
+                password,
+            }),
+        });
+
+        assert(
+            registerResult.response.status === 201,
+            `Registrasi berhasil. HTTP ${registerResult.response.status}`
+        );
+
+        assert(
+            registerResult.body.user?.email === email &&
+            registerResult.body.user?.email_verified === true,
+            'Data pengguna hasil registrasi sesuai.'
+        );
+
+        // 5. LOGIN
+        console.log('\n5. Menguji POST /auth/login');
 
         const loginResult = await request('/auth/login', {
             method: 'POST',
@@ -57,7 +130,7 @@ async function main() {
         );
 
         assert(
-            loginResult.body.user?.email === email.toLowerCase(),
+            loginResult.body.user?.email === email,
             'Data pengguna login sesuai.'
         );
 
@@ -70,8 +143,8 @@ async function main() {
 
         const sessionCookie = setCookie.split(';')[0];
 
-        // 2. GET ME
-        console.log('\n2. Menguji GET /auth/me');
+        // 6. GET ME
+        console.log('\n6. Menguji GET /auth/me');
 
         const meResult = await request('/auth/me', {
             headers: { Cookie: sessionCookie },
@@ -83,12 +156,12 @@ async function main() {
         );
 
         assert(
-            meResult.body.user?.email === email.toLowerCase(),
+            meResult.body.user?.email === email,
             'Profil pengguna sesuai dengan akun login.'
         );
 
-        // 3. LOGOUT
-        console.log('\n3. Menguji POST /auth/logout');
+        // 7. LOGOUT
+        console.log('\n7. Menguji POST /auth/logout');
 
         const logoutResult = await request('/auth/logout', {
             method: 'POST',
@@ -100,8 +173,8 @@ async function main() {
             'Logout berhasil.'
         );
 
-        // 4. SESSION AFTER LOGOUT
-        console.log('\n4. Menguji sesi setelah logout');
+        // 8. SESSION AFTER LOGOUT
+        console.log('\n8. Menguji sesi setelah logout');
 
         const afterLogout = await request('/auth/me', {
             headers: { Cookie: sessionCookie },
