@@ -225,26 +225,47 @@ const getCustomers = async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT
-                c.id,
-                c.full_name,
-                au.email,
-                c.whatsapp,
+                ROW_NUMBER() OVER (
+                    ORDER BY MAX(o.created_at) DESC
+                ) AS id,
+
                 (
-                    SELECT COUNT(*)::INTEGER
-                    FROM orders o
-                    WHERE o.whatsapp = c.whatsapp
-                    AND o.status <> 'Dibatalkan'
-                ) AS total_orders,
-                c.created_at
+                    ARRAY_AGG(
+                        o.customer_name
+                        ORDER BY o.created_at DESC
+                    )
+                )[1] AS full_name,
 
-            FROM customers c
+                au.email,
+                o.whatsapp,
 
-            LEFT JOIN auth_users au
-                ON au.whatsapp = c.whatsapp
+                COUNT(*) FILTER (
+                    WHERE o.status <> 'Dibatalkan'
+                )::INTEGER AS total_orders,
 
-            WHERE c.verified = TRUE
+                MAX(o.created_at) AS created_at
 
-            ORDER BY c.created_at DESC
+            FROM orders o
+
+            LEFT JOIN LATERAL (
+                SELECT email
+                FROM auth_users
+                WHERE whatsapp IS NOT NULL
+                  AND REGEXP_REPLACE(whatsapp, '[^0-9]', '', 'g')
+                    = REGEXP_REPLACE(o.whatsapp, '[^0-9]', '', 'g')
+                ORDER BY created_at DESC
+                LIMIT 1
+            ) au ON TRUE
+
+            WHERE o.whatsapp IS NOT NULL
+              AND TRIM(o.whatsapp) <> ''
+
+            GROUP BY
+                REGEXP_REPLACE(o.whatsapp, '[^0-9]', '', 'g'),
+                o.whatsapp,
+                au.email
+
+            ORDER BY MAX(o.created_at) DESC
         `);
 
         const customers = result.rows.map((customer) => ({
@@ -263,6 +284,10 @@ const getCustomers = async (req, res) => {
         });
     }
 };
+
+// ==========================================
+// EXPORT CONTROLLERS
+// ==========================================
 
 module.exports = {
     getStats,
