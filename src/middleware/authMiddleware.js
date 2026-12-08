@@ -27,7 +27,8 @@ const authenticateUser = async (req, res, next) => {
                 u.id,
                 u.full_name,
                 u.email,
-                u.email_verified
+                u.email_verified,
+                u.role
              FROM auth_sessions s
              JOIN auth_users u ON u.id = s.user_id
              WHERE s.token_hash = $1
@@ -61,4 +62,21 @@ const authenticateUser = async (req, res, next) => {
     }
 };
 
-module.exports = authenticateUser;
+// ==========================================
+// ADMIN AUTHORIZATION
+// ==========================================
+
+const requireAdmin = (req, res, next) => {
+    if (!req.user || req.user.role !== 'admin') {
+        return res.status(403).json({
+            message: 'Akses ditolak. Khusus admin.'
+        });
+    }
+
+    next();
+};
+
+module.exports = {
+    authenticateUser,
+    requireAdmin
+};

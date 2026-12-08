@@ -424,7 +424,7 @@ const login = async (req, res) => {
         client = await pool.connect();
 
         const result = await client.query(
-            `SELECT id, full_name, email, password_hash, email_verified
+            `SELECT id, full_name, email, password_hash, email_verified, role
              FROM auth_users
              WHERE LOWER(email) = $1
              LIMIT 1`,
@@ -487,6 +487,7 @@ const login = async (req, res) => {
                 full_name: user.full_name,
                 email: user.email,
                 email_verified: user.email_verified,
+                role: user.role,
             }
         });
 
@@ -507,6 +508,7 @@ const login = async (req, res) => {
 // 5. CHECK LOGIN STATUS
 // ==========================================
 
+
 const getMe = async (req, res) => {
     return res.status(200).json({
         message: 'Pengguna berhasil ditemukan.',
@@ -515,9 +517,11 @@ const getMe = async (req, res) => {
             full_name: req.user.full_name,
             email: req.user.email,
             email_verified: req.user.email_verified,
+            role: req.user.role
         }
     });
 };
+
 
 
 // ==========================================
